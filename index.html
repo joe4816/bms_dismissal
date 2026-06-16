@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<title>BMS Bus Dismissal</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100vh;height:100dvh;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;background:#f5f3ff;}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;}
+
+/* HEADER */
+.hdr{background:#5D2DA1;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
+.hdr-title{color:#fff;font-weight:900;font-size:15px;}
+.hdr-sub{color:rgba(255,255,255,.55);font-size:10px;margin-top:1px;}
+.hdr-btn{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);border-radius:7px;color:#fff;padding:5px 10px;font-size:11px;cursor:pointer;}
+
+/* SETTINGS */
+.settings{background:#ede9fe;border-bottom:3px solid #5D2DA1;padding:8px 12px;flex-shrink:0;}
+.settings label{font-size:11px;font-weight:700;color:#5D2DA1;display:block;margin-bottom:4px;}
+.settings input{width:100%;padding:7px 9px;border-radius:7px;border:1.5px solid #5D2DA1;font-size:16px;font-family:monospace;}
+.settings-foot{display:flex;justify-content:space-between;align-items:center;margin-top:6px;}
+.settings-hint{font-size:10px;color:#888;}
+.reset-btn{background:#dc2626;border:none;border-radius:6px;color:#fff;padding:4px 10px;font-size:11px;cursor:pointer;}
+
+/* CONTROLLER — grid guarantees exactly 11 equal rows, no overflow */
+#controller-view{flex:1;min-height:0;display:flex;gap:5px;padding:5px;overflow:hidden;}
+.left-list{width:110px;flex-shrink:0;display:grid;grid-template-rows:repeat(11,1fr);gap:3px;min-height:0;overflow:hidden;}
+.route-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:9px;cursor:pointer;transition:all .2s;border:2px solid #5D2DA1;background:#fff;padding:2px 4px;min-height:0;overflow:hidden;}
+.route-btn .rid{font-size:13px;font-weight:700;color:#5D2DA1;line-height:1.2;}
+.route-btn .tname{font-size:8px;font-weight:500;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#7C4DB8;max-width:96px;}
+.route-btn.greyed{border-color:#e0e0e0;background:#f7f7f7;cursor:default;}
+.route-btn.greyed .rid{color:#c0c0c0;font-weight:400;}
+.route-btn.greyed .tname{color:#d0d0d0;}
+
+#right-slots{flex:1;min-width:0;display:grid;grid-template-rows:repeat(11,1fr);gap:3px;min-height:0;overflow:hidden;}
+.slot-row{display:flex;align-items:stretch;gap:3px;min-height:0;overflow:hidden;border-top:2.5px solid transparent;transition:border-color .1s,opacity .15s;}
+.slot-row.drop-target{border-top-color:#5D2DA1;}
+.slot-row.dragging{opacity:.25;}
+.slot-num{width:14px;flex-shrink:0;display:flex;align-items:center;justify-content:flex-end;color:#bbb;font-size:9px;font-weight:700;}
+.slot-btn{flex:1;min-width:0;min-height:0;border-radius:10px;border:2px solid #C9A227;background:rgba(201,162,39,.07);display:flex;flex-direction:row;align-items:center;padding:0 10px;gap:8px;user-select:none;-webkit-user-select:none;touch-action:none;cursor:default;transition:background .2s,border-color .2s;overflow:hidden;}
+.slot-btn.filled{cursor:pointer;}
+.slot-id{font-size:22px;font-weight:900;color:#fff;line-height:1;flex-shrink:0;letter-spacing:.3px;}
+.slot-right{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-end;gap:1px;overflow:hidden;}
+.slot-teacher{font-size:12px;font-weight:700;color:rgba(255,255,255,.95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+.slot-status{font-size:9px;font-weight:500;color:rgba(255,255,255,.68);}
+.drag-handle{width:22px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#bbb;font-size:16px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;}
+.drag-handle.empty{color:transparent;cursor:default;}
+
+/* DISPLAY — grid guarantees exactly 11 equal rows, no overflow */
+#display-view{flex:1;min-height:0;display:none;flex-direction:column;padding:8px 12px 6px;background:#0d0d1e;overflow:hidden;}
+.disp-hdr{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
+.disp-title{color:#C9A227;font-weight:900;font-size:14px;letter-spacing:1px;}
+.disp-clock{color:rgba(255,255,255,.4);font-family:monospace;font-size:14px;}
+#bus-cards{flex:1;min-height:0;display:grid;grid-template-rows:repeat(11,1fr);gap:4px;overflow:hidden;}
+.bus-card{min-height:0;padding:0 20px;border-radius:12px;display:flex;align-items:center;gap:16px;transition:box-shadow .4s;overflow:hidden;}
+.bus-card.flashing{animation:pulse .55s ease-in-out infinite;}
+.bus-num-badge{width:34px;height:34px;border-radius:6px;background:rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75);font-weight:900;font-size:15px;flex-shrink:0;}
+.bus-route{font-size:30px;font-weight:900;color:#fff;letter-spacing:.5px;line-height:1;flex-shrink:0;}
+.bus-divider{width:2px;align-self:stretch;margin:8px 0;background:rgba(255,255,255,.2);flex-shrink:0;}
+.bus-detail{flex:1;min-width:0;display:flex;align-items:baseline;gap:12px;overflow:hidden;}
+.bus-teacher{font-size:22px;color:#fff;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bus-status-lbl{font-size:14px;color:rgba(255,255,255,.75);font-weight:600;white-space:nowrap;flex-shrink:0;}
+.boarding-badge{background:rgba(255,255,255,.25);border-radius:9px;padding:6px 12px;color:#fff;font-weight:700;font-size:13px;white-space:nowrap;flex-shrink:0;}
+.waiting-card{min-height:0;padding:0 20px;border-radius:12px;display:flex;align-items:center;gap:16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);overflow:hidden;}
+.waiting-route{font-size:24px;font-weight:700;color:rgba(255,255,255,.25);flex-shrink:0;}
+.waiting-divider{width:2px;align-self:stretch;margin:10px 0;background:rgba(255,255,255,.08);flex-shrink:0;}
+.waiting-teacher{flex:1;font-size:15px;color:rgba(255,255,255,.18);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.waiting-lbl{font-size:10px;color:rgba(255,255,255,.13);font-weight:600;letter-spacing:1px;text-transform:uppercase;flex-shrink:0;}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.02);opacity:.82}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="hdr">
+    <div><div class="hdr-title">BMS Bus Dismissal</div><div class="hdr-sub" id="mode-label">📱 Outside Controller</div></div>
+    <div style="display:flex;gap:6px;">
+      <button class="hdr-btn" id="switch-btn">🖥️ Display</button>
+      <button class="hdr-btn" id="settings-btn">⚙️</button>
+    </div>
+  </div>
+  <div class="settings" id="settings-panel" style="display:none;">
+    <label>📡 Google Apps Script Sync URL</label>
+    <input type="url" id="gas-url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"/>
+    <div class="settings-foot">
+      <div class="settings-hint">Leave blank for demo mode (same device only)</div>
+      <button class="reset-btn" id="reset-btn">Reset Day</button>
+    </div>
+  </div>
+  <div id="controller-view">
+    <div class="left-list" id="left-list"></div>
+    <div id="right-slots"></div>
+  </div>
+  <div id="display-view">
+    <div class="disp-hdr">
+      <div class="disp-title">BUS DISMISSAL STATUS</div>
+      <div class="disp-clock" id="clock"></div>
+    </div>
+    <div id="bus-cards"></div>
+  </div>
+</div>
+<script>
+const ROUTES=[
+  {id:'N3068',teacher:'FRIEDMAN DAVIS'},{id:'N3069',teacher:'VOSSEN'},
+  {id:'N3070',teacher:'WESTBROOK, M.'},{id:'N3071',teacher:'BORJA'},
+  {id:'N3072',teacher:'TSOU'},{id:'N3073',teacher:'CHARLES-BROWN'},
+  {id:'N3074',teacher:'DENNIS'},{id:'N3075',teacher:'HICKEY'},
+  {id:'N3076',teacher:'FINCH'},{id:'N3077',teacher:'EDMONDSON'},
+  {id:'N4051',teacher:'DEL ROSARIO'},
+];
+const STATUS=[
+  {label:'Arrived',bg:'#3B82F6'},
+  {label:'Holding',bg:'#F59E0B'},
+  {label:'Ready to Board',bg:'#22C55E'},
+  {label:'Finished',bg:'#7C3AED',check:true},
+];
+function toTitle(s){return s.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());}
+
+let mode='controller',slots=Array(11).fill(null),gasUrl='';
+let flashing=new Set(),syncTimer=null,pollInterval=null,firstPoll=true;
+let prevSlots=Array(11).fill(null),dragFrom=null,dragTo=null;
+let lpTimer=null,lpFired=false,confirmReset=false;
+
+try{const s=localStorage.getItem('bms_gas_url');if(s){gasUrl=s;document.getElementById('gas-url').value=s;}}catch(e){}
+
+setInterval(()=>{const el=document.getElementById('clock');if(el)el.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});},1000);
+
+function syncToGas(){if(!gasUrl||mode!=='controller')return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>{fetch(gasUrl,{method:'POST',body:JSON.stringify({slots})}).then(()=>setSubLabel('✓ synced','#86efac')).catch(()=>setSubLabel('⚠ sync error','#fca5a5'));},400);}
+function setSubLabel(extra,color){const el=document.getElementById('mode-label');const base=mode==='controller'?'📱 Outside Controller':'🖥️ Cafeteria Display';el.innerHTML=extra?`${base} · <span style="color:${color}">${extra}</span>`:base;}
+function startPolling(){clearInterval(pollInterval);if(!gasUrl)return;firstPoll=true;const poll=()=>{fetch(gasUrl).then(r=>r.json()).then(data=>{if(!data?.slots)return;if(!firstPoll)data.slots.forEach((s,i)=>{if(s?.status===2&&prevSlots[i]?.status!==2)announceRoute(s,i);});firstPoll=false;prevSlots=[...data.slots];slots=data.slots;renderDisplay();}).catch(()=>{});};poll();pollInterval=setInterval(poll,3000);}
+function stopPolling(){clearInterval(pollInterval);}
+function announceRoute(s,idx){if('speechSynthesis'in window){window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(`Route ${s.id}, ${toTitle(s.teacher)}, make your way to your bus. ${s.id}.`);u.rate=0.85;window.speechSynthesis.speak(u);}flashing.add(idx);renderDisplay();setTimeout(()=>{flashing.delete(idx);renderDisplay();},10000);}
+function addRoute(r){const i=slots.findIndex(s=>s===null);if(i===-1)return;slots=[...slots];slots[i]={id:r.id,teacher:r.teacher,status:0};render();syncToGas();}
+function cycleStatus(i){if(!slots[i])return;slots=[...slots];slots[i]={...slots[i],status:(slots[i].status+1)%4};render();syncToGas();}
+function clearSlot(i){slots=[...slots];slots[i]=null;render();syncToGas();}
+function compactSlots(i){slots=[...slots];for(let j=i;j<slots.length-1;j++)slots[j]=slots[j+1];slots[slots.length-1]=null;render();syncToGas();}
+function reorder(from,to){if(from===to||from===null||to===null)return;slots=[...slots];const[item]=slots.splice(from,1);slots.splice(to,0,item);render();syncToGas();}
+
+function renderController(){
+  const activeIds=new Set(slots.filter(Boolean).map(s=>s.id));
+  const ll=document.getElementById('left-list');
+  ll.innerHTML='';
+  ROUTES.forEach(r=>{
+    const g=activeIds.has(r.id);
+    const btn=document.createElement('button');
+    btn.className='route-btn'+(g?' greyed':'');
+    btn.innerHTML=`<span class="rid">${r.id}</span><span class="tname">${r.teacher}</span>`;
+    if(!g){btn.addEventListener('click',()=>addRoute(r));btn.addEventListener('touchend',e=>{e.preventDefault();addRoute(r);});}
+    ll.appendChild(btn);
+  });
+  const rs=document.getElementById('right-slots');
+  rs.innerHTML='';
+  slots.forEach((slot,i)=>{
+    const st=slot?STATUS[slot.status]:null;
+    const row=document.createElement('div');
+    row.className='slot-row'+(dragFrom===i?' dragging':'')+(dragTo===i&&dragFrom!==i?' drop-target':'');
+    const num=document.createElement('div');num.className='slot-num';num.textContent=i+1;
+    const btn=document.createElement('div');
+    btn.className='slot-btn'+(slot?' filled':'');
+    if(slot){btn.style.background=st.bg;btn.style.borderColor=st.bg;btn.innerHTML=`<div class="slot-id">${st.check?'✓ ':''}${slot.id}</div><div class="slot-right"><div class="slot-teacher">${slot.teacher}</div><div class="slot-status">${st.label}</div></div>`;}
+    const ps=()=>{lpFired=false;lpTimer=setTimeout(()=>{lpFired=true;lpTimer=null;if(slots[i])clearSlot(i);else compactSlots(i);},650);};
+    const pe=()=>{if(lpTimer){clearTimeout(lpTimer);lpTimer=null;}if(!lpFired&&slots[i])cycleStatus(i);lpFired=false;};
+    const pc=()=>{if(lpTimer){clearTimeout(lpTimer);lpTimer=null;}};
+    btn.addEventListener('mousedown',()=>{if(dragFrom===null)ps();});
+    btn.addEventListener('mouseup',()=>{if(dragFrom===null)pe();});
+    btn.addEventListener('mouseleave',pc);
+    btn.addEventListener('touchstart',e=>{e.preventDefault();if(dragFrom===null)ps();},{passive:false});
+    btn.addEventListener('touchend',e=>{e.preventDefault();if(dragFrom===null)pe();},{passive:false});
+    const handle=document.createElement('div');
+    handle.className='drag-handle'+(slot?'':' empty');
+    handle.textContent=slot?'⠿':'';
+    if(slot){
+      handle.addEventListener('mousedown',e=>{e.preventDefault();dragFrom=i;dragTo=null;renderController();});
+      handle.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();dragFrom=i;dragTo=null;renderController();},{passive:false});
+    }
+    row.appendChild(num);row.appendChild(btn);row.appendChild(handle);rs.appendChild(row);
+  });
+  rs.addEventListener('touchmove',e=>{if(dragFrom===null)return;e.preventDefault();const y=e.touches[0].clientY;rs.querySelectorAll('.slot-row').forEach((row,i)=>{const r=row.getBoundingClientRect();if(y>=r.top&&y<=r.bottom){dragTo=i;renderController();}});},{passive:false});
+  rs.addEventListener('touchend',()=>{if(dragFrom!==null&&dragTo!==null)reorder(dragFrom,dragTo);dragFrom=null;dragTo=null;renderController();});
+}
+
+function renderDisplay(){
+  const cards=document.getElementById('bus-cards');
+  cards.innerHTML='';
+  const activeIds=new Set(slots.filter(Boolean).map(s=>s.id));
+  // Active slots in arrival order
+  slots.map((s,i)=>({s,i})).filter(({s})=>s!==null).forEach(({s,i})=>{
+    const st=STATUS[s.status],fl=flashing.has(i);
+    const card=document.createElement('div');
+    card.className='bus-card'+(fl?' flashing':'');
+    card.style.background=st.bg;
+    card.style.boxShadow=fl?`0 0 30px ${st.bg}88`:`0 3px 10px ${st.bg}44`;
+    card.innerHTML=`<div class="bus-num-badge">${i+1}</div><div class="bus-route">${st.check?'✓ ':''}${s.id}</div><div class="bus-divider"></div><div class="bus-detail"><div class="bus-teacher">${s.teacher}</div><div class="bus-status-lbl">${st.label}</div></div>${fl?'<div class="boarding-badge">📣 BOARDING NOW</div>':''}`;
+    cards.appendChild(card);
+  });
+  // Not yet arrived
+  ROUTES.filter(r=>!activeIds.has(r.id)).forEach(r=>{
+    const card=document.createElement('div');
+    card.className='waiting-card';
+    card.innerHTML=`<div class="waiting-route">${r.id}</div><div class="waiting-divider"></div><div class="waiting-teacher">${r.teacher}</div><div class="waiting-lbl">Not Arrived</div>`;
+    cards.appendChild(card);
+  });
+}
+
+function render(){
+  if(mode==='controller'){
+    document.getElementById('controller-view').style.display='flex';
+    document.getElementById('display-view').style.display='none';
+    renderController();
+  }else{
+    document.getElementById('controller-view').style.display='none';
+    document.getElementById('display-view').style.display='flex';
+    renderDisplay();
+  }
+}
+
+document.addEventListener('mousemove',e=>{const rs=document.getElementById('right-slots');if(!rs||dragFrom===null)return;rs.querySelectorAll('.slot-row').forEach((row,i)=>{const r=row.getBoundingClientRect();if(e.clientY>=r.top&&e.clientY<=r.bottom){dragTo=i;renderController();}});});
+document.addEventListener('mouseup',()=>{if(dragFrom!==null){if(dragTo!==null)reorder(dragFrom,dragTo);dragFrom=null;dragTo=null;renderController();}});
+document.getElementById('switch-btn').addEventListener('click',()=>{mode=mode==='controller'?'display':'controller';document.getElementById('switch-btn').textContent=mode==='controller'?'🖥️ Display':'📱 Controller';setSubLabel('','');if(mode==='display')startPolling();else stopPolling();render();});
+document.getElementById('settings-btn').addEventListener('click',()=>{const p=document.getElementById('settings-panel');p.style.display=p.style.display==='none'?'block':'none';});
+document.getElementById('gas-url').addEventListener('input',e=>{gasUrl=e.target.value.trim();try{localStorage.setItem('bms_gas_url',gasUrl);}catch(err){}if(mode==='display')startPolling();});
+document.getElementById('reset-btn').addEventListener('click',()=>{if(!confirmReset){confirmReset=true;document.getElementById('reset-btn').textContent='Confirm Reset?';setTimeout(()=>{confirmReset=false;const b=document.getElementById('reset-btn');if(b)b.textContent='Reset Day';},3000);}else{slots=Array(11).fill(null);flashing.clear();confirmReset=false;document.getElementById('reset-btn').textContent='Reset Day';render();syncToGas();}});
+render();
+</script>
+</body>
+</html>
