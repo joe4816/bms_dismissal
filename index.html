@@ -86,6 +86,9 @@ html,body{height:100vh;height:100dvh;overflow:hidden;font-family:system-ui,-appl
       <div class="settings-hint">Leave blank for demo mode (same device only)</div>
       <button class="reset-btn" id="reset-btn">Reset Day</button>
     </div>
+    <label style="margin-top:10px;">🗣️ Announcement Voice</label>
+    <select id="voice-select" style="width:100%;padding:7px 9px;border-radius:7px;border:1.5px solid #5D2DA1;font-size:14px;background:#fff;"></select>
+    <button id="voice-test-btn" style="margin-top:6px;background:#5D2DA1;border:none;border-radius:6px;color:#fff;padding:6px 12px;font-size:12px;cursor:pointer;">▶ Test Voice</button>
   </div>
   <div id="controller-view">
     <div class="left-list" id="left-list"></div>
@@ -124,18 +127,29 @@ let lpTimer=null,lpFired=false,confirmReset=false;
 try{const s=localStorage.getItem('bms_gas_url');if(s){gasUrl=s;}}catch(e){}
 document.getElementById('gas-url').value=gasUrl;
 
+function saveLocal(){try{localStorage.setItem('bms_slots',JSON.stringify(slots));}catch(e){}}
+try{const saved=localStorage.getItem('bms_slots');if(saved){const parsed=JSON.parse(saved);if(Array.isArray(parsed)&&parsed.length===11)slots=parsed;}}catch(e){}
+
 setInterval(()=>{const el=document.getElementById('clock');if(el)el.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});},1000);
 
 function syncToGas(){if(!gasUrl||mode!=='controller')return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>{fetch(gasUrl,{method:'POST',body:JSON.stringify({slots})}).then(()=>setSubLabel('✓ synced','#86efac')).catch(()=>setSubLabel('⚠ sync error','#fca5a5'));},400);}
 function setSubLabel(extra,color){const el=document.getElementById('mode-label');const base=mode==='controller'?'📱 Outside Controller':'🖥️ Cafeteria Display';el.innerHTML=extra?`${base} · <span style="color:${color}">${extra}</span>`:base;}
 function startPolling(){clearInterval(pollInterval);if(!gasUrl)return;firstPoll=true;const poll=()=>{fetch(gasUrl).then(r=>r.json()).then(data=>{if(!data?.slots)return;if(!firstPoll)data.slots.forEach((s,i)=>{if(s?.status===2&&prevSlots[i]?.status!==2)announceRoute(s,i);});firstPoll=false;prevSlots=[...data.slots];slots=data.slots;renderDisplay();}).catch(()=>{});};poll();pollInterval=setInterval(poll,3000);}
 function stopPolling(){clearInterval(pollInterval);}
-function announceRoute(s,idx){if('speechSynthesis'in window){window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(`Route ${s.id}, ${toTitle(s.teacher)}, make your way to your bus. ${s.id}.`);u.rate=0.85;window.speechSynthesis.speak(u);}flashing.add(idx);renderDisplay();setTimeout(()=>{flashing.delete(idx);renderDisplay();},10000);}
-function addRoute(r){const i=slots.findIndex(s=>s===null);if(i===-1)return;slots=[...slots];slots[i]={id:r.id,teacher:r.teacher,status:0};render();syncToGas();}
-function cycleStatus(i){if(!slots[i])return;slots=[...slots];slots[i]={...slots[i],status:(slots[i].status+1)%4};render();syncToGas();}
-function clearSlot(i){slots=[...slots];slots[i]=null;render();syncToGas();}
-function compactSlots(i){slots=[...slots];for(let j=i;j<slots.length-1;j++)slots[j]=slots[j+1];slots[slots.length-1]=null;render();syncToGas();}
-function reorder(from,to){if(from===to||from===null||to===null)return;slots=[...slots];const[item]=slots.splice(from,1);slots.splice(to,0,item);render();syncToGas();}
+function announceRoute(s,idx){if('speechSynthesis'in window){window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(`Route ${s.id}, ${toTitle(s.teacher)}, make your way to your bus. ${s.id}.`);u.rate=0.85;const v=getSelectedVoice();if(v)u.voice=v;window.speechSynthesis.speak(u);}flashing.add(idx);renderDisplay();setTimeout(()=>{flashing.delete(idx);renderDisplay();},10000);}
+
+let savedVoiceName='';
+try{savedVoiceName=localStorage.getItem('bms_voice_name')||'';}catch(e){}
+function getSelectedVoice(){const voices=window.speechSynthesis.getVoices();return voices.find(v=>v.name===savedVoiceName)||null;}
+function populateVoiceList(){const sel=document.getElementById('voice-select');if(!sel)return;const voices=window.speechSynthesis.getVoices().filter(v=>v.lang.startsWith('en'));if(!voices.length)return;sel.innerHTML='';voices.forEach(v=>{const opt=document.createElement('option');opt.value=v.name;opt.textContent=v.name+(v.lang?' ('+v.lang+')':'');if(v.name===savedVoiceName)opt.selected=true;sel.appendChild(opt);});if(!savedVoiceName&&voices[0])savedVoiceName=voices[0].name;}
+if('speechSynthesis'in window){populateVoiceList();window.speechSynthesis.onvoiceschanged=populateVoiceList;}
+document.getElementById('voice-select')?.addEventListener('change',e=>{savedVoiceName=e.target.value;try{localStorage.setItem('bms_voice_name',savedVoiceName);}catch(err){}});
+document.getElementById('voice-test-btn')?.addEventListener('click',()=>{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('Route N3071, Borja, make your way to your bus. N3071.');u.rate=0.85;const v=getSelectedVoice();if(v)u.voice=v;window.speechSynthesis.speak(u);});
+function addRoute(r){const i=slots.findIndex(s=>s===null);if(i===-1)return;slots=[...slots];slots[i]={id:r.id,teacher:r.teacher,status:0};saveLocal();render();syncToGas();}
+function cycleStatus(i){if(!slots[i])return;slots=[...slots];slots[i]={...slots[i],status:(slots[i].status+1)%4};saveLocal();render();syncToGas();}
+function clearSlot(i){slots=[...slots];slots[i]=null;saveLocal();render();syncToGas();}
+function compactSlots(i){slots=[...slots];for(let j=i;j<slots.length-1;j++)slots[j]=slots[j+1];slots[slots.length-1]=null;saveLocal();render();syncToGas();}
+function reorder(from,to){if(from===to||from===null||to===null)return;slots=[...slots];const[item]=slots.splice(from,1);slots.splice(to,0,item);saveLocal();render();syncToGas();}
 
 function renderController(){
   const activeIds=new Set(slots.filter(Boolean).map(s=>s.id));
@@ -220,8 +234,9 @@ document.addEventListener('mouseup',()=>{if(dragFrom!==null){if(dragTo!==null)re
 document.getElementById('switch-btn').addEventListener('click',()=>{mode=mode==='controller'?'display':'controller';document.getElementById('switch-btn').textContent=mode==='controller'?'🖥️ Display':'📱 Controller';setSubLabel('','');if(mode==='display')startPolling();else stopPolling();render();});
 document.getElementById('settings-btn').addEventListener('click',()=>{const p=document.getElementById('settings-panel');p.style.display=p.style.display==='none'?'block':'none';});
 document.getElementById('gas-url').addEventListener('input',e=>{gasUrl=e.target.value.trim();try{localStorage.setItem('bms_gas_url',gasUrl);}catch(err){}if(mode==='display')startPolling();});
-document.getElementById('reset-btn').addEventListener('click',()=>{if(!confirmReset){confirmReset=true;document.getElementById('reset-btn').textContent='Confirm Reset?';setTimeout(()=>{confirmReset=false;const b=document.getElementById('reset-btn');if(b)b.textContent='Reset Day';},3000);}else{slots=Array(11).fill(null);flashing.clear();confirmReset=false;document.getElementById('reset-btn').textContent='Reset Day';render();syncToGas();}});
+document.getElementById('reset-btn').addEventListener('click',()=>{if(!confirmReset){confirmReset=true;document.getElementById('reset-btn').textContent='Confirm Reset?';setTimeout(()=>{confirmReset=false;const b=document.getElementById('reset-btn');if(b)b.textContent='Reset Day';},3000);}else{slots=Array(11).fill(null);flashing.clear();confirmReset=false;document.getElementById('reset-btn').textContent='Reset Day';saveLocal();render();syncToGas();}});
 render();
+syncToGas();
 </script>
 </body>
 </html>
