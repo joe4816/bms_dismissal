@@ -116,12 +116,13 @@ const STATUS=[
 ];
 function toTitle(s){return s.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());}
 
-let mode='controller',slots=Array(11).fill(null),gasUrl='';
+let mode='controller',slots=Array(11).fill(null),gasUrl='https://script.google.com/macros/s/AKfycbyFQUn_ezx9xSitZGK0Z1rK5HC237PeRvGSp0hvy5ybgZqL7Es7-SvX-7nOIz4fgE2B/exec';
 let flashing=new Set(),syncTimer=null,pollInterval=null,firstPoll=true;
 let prevSlots=Array(11).fill(null),dragFrom=null,dragTo=null;
 let lpTimer=null,lpFired=false,confirmReset=false;
 
-try{const s=localStorage.getItem('bms_gas_url');if(s){gasUrl=s;document.getElementById('gas-url').value=s;}}catch(e){}
+try{const s=localStorage.getItem('bms_gas_url');if(s){gasUrl=s;}}catch(e){}
+document.getElementById('gas-url').value=gasUrl;
 
 setInterval(()=>{const el=document.getElementById('clock');if(el)el.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});},1000);
 
