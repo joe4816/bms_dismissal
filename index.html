@@ -48,7 +48,7 @@ html,body{height:100vh;height:100dvh;overflow:hidden;font-family:system-ui,-appl
 .drag-handle.empty{color:transparent;cursor:default;}
 
 /* DISPLAY — grid guarantees exactly 11 equal rows, no overflow */
-#display-view{flex:1;min-height:0;display:none;flex-direction:column;padding:8px 12px 6px;background:#0d0d1e;overflow:hidden;}
+#display-view{flex:1;min-height:0;display:none;flex-direction:column;padding:8px 12px calc(6px + 7vh);background:#0d0d1e;overflow:hidden;}
 .disp-hdr{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
 .disp-title{color:#C9A227;font-weight:900;font-size:14px;letter-spacing:1px;}
 .disp-clock{color:rgba(255,255,255,.4);font-family:monospace;font-size:14px;}
@@ -62,6 +62,13 @@ html,body{height:100vh;height:100dvh;overflow:hidden;font-family:system-ui,-appl
 .bus-teacher{font-size:22px;color:#fff;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .bus-status-lbl{font-size:14px;color:rgba(255,255,255,.75);font-weight:600;white-space:nowrap;flex-shrink:0;}
 .boarding-badge{background:rgba(255,255,255,.25);border-radius:9px;padding:6px 12px;color:#fff;font-weight:700;font-size:13px;white-space:nowrap;flex-shrink:0;}
+.play-btn{background:rgba(255,255,255,.92);border:none;border-radius:9px;padding:8px 16px;color:#15803d;font-weight:800;font-size:14px;white-space:nowrap;flex-shrink:0;cursor:pointer;}
+.speaker-icon{border-radius:9px;padding:8px 14px;font-weight:700;font-size:14px;white-space:nowrap;flex-shrink:0;display:flex;align-items:center;gap:6px;}
+.speaker-grey{background:rgba(255,255,255,.25);color:#fff;}
+.speaker-done{background:rgba(255,255,255,.95);color:#15803d;}
+#resume-overlay{position:fixed;inset:0;background:rgba(13,13,30,.94);color:#fff;display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;z-index:9999;text-align:center;padding:30px;}
+#resume-overlay .resume-title{font-size:20px;font-weight:800;}
+#resume-overlay .resume-sub{font-size:13px;color:rgba(255,255,255,.6);font-weight:500;}
 .waiting-card{min-height:0;padding:0 20px;border-radius:12px;display:flex;align-items:center;gap:16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);overflow:hidden;}
 .waiting-route{font-size:24px;font-weight:700;color:rgba(255,255,255,.25);flex-shrink:0;}
 .waiting-divider{width:2px;align-self:stretch;margin:10px 0;background:rgba(255,255,255,.08);flex-shrink:0;}
@@ -102,15 +109,20 @@ html,body{height:100vh;height:100dvh;overflow:hidden;font-family:system-ui,-appl
     <div id="bus-cards"></div>
   </div>
 </div>
+<div id="resume-overlay">
+  <div class="resume-title">↻ Reconnected</div>
+  <div class="resume-sub">Tap here to resume — nothing below has changed yet</div>
+</div>
 <script>
 const ROUTES=[
-  {id:'N3068',teacher:'FRIEDMAN DAVIS'},{id:'N3069',teacher:'VOSSEN'},
+  {id:'N3068',teacher:'FRIEDMAN DAVIS',wc:true},{id:'N3069',teacher:'VOSSEN'},
   {id:'N3070',teacher:'WESTBROOK, M.'},{id:'N3071',teacher:'BORJA'},
-  {id:'N3072',teacher:'TSOU'},{id:'N3073',teacher:'CHARLES-BROWN'},
+  {id:'N3072',teacher:'TSOU'},{id:'N3073',teacher:'CHARLES-BROWN',wc:true},
   {id:'N3074',teacher:'DENNIS'},{id:'N3075',teacher:'HICKEY'},
-  {id:'N3076',teacher:'FINCH'},{id:'N3077',teacher:'EDMONDSON'},
+  {id:'N3076',teacher:'FINCH'},{id:'N3077',teacher:'EDMONDSON',wc:true},
   {id:'N4051',teacher:'DEL ROSARIO'},
 ];
+function routeLabel(id){const r=ROUTES.find(x=>x.id===id);return id+(r&&r.wc?' ♿':'');}
 const STATUS=[
   {label:'Arrived',bg:'#3B82F6'},
   {label:'Holding',bg:'#F59E0B'},
@@ -120,7 +132,7 @@ const STATUS=[
 function toTitle(s){return s.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());}
 
 let mode='controller',slots=Array(11).fill(null),gasUrl='https://script.google.com/macros/s/AKfycbyFQUn_ezx9xSitZGK0Z1rK5HC237PeRvGSp0hvy5ybgZqL7Es7-SvX-7nOIz4fgE2B/exec';
-let flashing=new Set(),syncTimer=null,pollInterval=null,firstPoll=true;
+let flashing=new Set(),playState={},syncTimer=null,pollInterval=null,firstPoll=true;
 let prevSlots=Array(11).fill(null),dragFrom=null,dragTo=null;
 let lpTimer=null,lpFired=false,confirmReset=false;
 
@@ -134,9 +146,36 @@ setInterval(()=>{const el=document.getElementById('clock');if(el)el.textContent=
 
 function syncToGas(){if(!gasUrl||mode!=='controller')return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>{fetch(gasUrl,{method:'POST',body:JSON.stringify({slots})}).then(()=>setSubLabel('✓ synced','#86efac')).catch(()=>setSubLabel('⚠ sync error','#fca5a5'));},400);}
 function setSubLabel(extra,color){const el=document.getElementById('mode-label');const base=mode==='controller'?'📱 Outside Controller':'🖥️ Cafeteria Display';el.innerHTML=extra?`${base} · <span style="color:${color}">${extra}</span>`:base;}
-function startPolling(){clearInterval(pollInterval);if(!gasUrl)return;firstPoll=true;const poll=()=>{fetch(gasUrl).then(r=>r.json()).then(data=>{if(!data?.slots)return;if(!firstPoll)data.slots.forEach((s,i)=>{if(s?.status===2&&prevSlots[i]?.status!==2)announceRoute(s,i);});firstPoll=false;prevSlots=[...data.slots];slots=data.slots;renderDisplay();}).catch(()=>{});};poll();pollInterval=setInterval(poll,3000);}
+function startPolling(){clearInterval(pollInterval);if(!gasUrl)return;firstPoll=true;const poll=()=>{fetch(gasUrl).then(r=>r.json()).then(data=>{if(!data?.slots)return;firstPoll=false;prevSlots=[...data.slots];slots=data.slots;renderDisplay();}).catch(()=>{});};poll();pollInterval=setInterval(poll,3000);}
 function stopPolling(){clearInterval(pollInterval);}
-function announceRoute(s,idx){if('speechSynthesis'in window){window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(`Route ${s.id}, ${toTitle(s.teacher)}, make your way to your bus. ${s.id}.`);u.rate=0.85;const v=getSelectedVoice();if(v)u.voice=v;window.speechSynthesis.speak(u);}flashing.add(idx);renderDisplay();setTimeout(()=>{flashing.delete(idx);renderDisplay();},10000);}
+const ONES=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
+const TENS=['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+function twoDigitWords(c){const n=parseInt(c,10);if(n<20)return ONES[n];const t=Math.floor(n/10),o=n%10;return o===0?TENS[t]:TENS[t]+'-'+ONES[o];}
+function speakRouteId(id){const m=id.match(/^([A-Za-z]+)(\d+)$/);if(!m)return id;const letters=m[1].split('').join(' ');const digits=m[2];const chunks=[];for(let k=0;k<digits.length;k+=2)chunks.push(digits.substr(k,2));const words=chunks.map(c=>c.length===2?twoDigitWords(c):ONES[parseInt(c,10)]);return letters+', '+words.join(', ');}
+function possessiveName(teacher){let name=toTitle(teacher.split(',')[0].trim());return name+(name.endsWith('s')?'\'':'\'s');}
+function buildAnnouncementText(s){const spoken=speakRouteId(s.id);const poss=possessiveName(s.teacher);return `Becker Bighorns, listen up. Bus number ${spoken}, is ready to be loaded. ${poss} group, please make your way to the bus. ${spoken}.`;}
+function playAnnouncement(routeId,idx){
+  const slot=slots[idx];
+  if(!slot||slot.id!==routeId)return;
+  playState[routeId]='playing';
+  renderDisplay();
+  if('speechSynthesis'in window){
+    window.speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(buildAnnouncementText(slot));
+    u.rate=0.85;
+    const v=getSelectedVoice();
+    if(v)u.voice=v;
+    let done=false;
+    const finish=()=>{if(done)return;done=true;playState[routeId]='played';renderDisplay();};
+    u.onend=finish;
+    u.onerror=finish;
+    window.speechSynthesis.speak(u);
+    setTimeout(finish,9000);
+  }else{
+    playState[routeId]='played';
+    renderDisplay();
+  }
+}
 
 let savedVoiceName='';
 try{savedVoiceName=localStorage.getItem('bms_voice_name')||'';}catch(e){}
@@ -144,7 +183,7 @@ function getSelectedVoice(){const voices=window.speechSynthesis.getVoices();retu
 function populateVoiceList(){const sel=document.getElementById('voice-select');if(!sel)return;const voices=window.speechSynthesis.getVoices().filter(v=>v.lang.startsWith('en'));if(!voices.length)return;sel.innerHTML='';voices.forEach(v=>{const opt=document.createElement('option');opt.value=v.name;opt.textContent=v.name+(v.lang?' ('+v.lang+')':'');if(v.name===savedVoiceName)opt.selected=true;sel.appendChild(opt);});if(!savedVoiceName&&voices[0])savedVoiceName=voices[0].name;}
 if('speechSynthesis'in window){populateVoiceList();window.speechSynthesis.onvoiceschanged=populateVoiceList;}
 document.getElementById('voice-select')?.addEventListener('change',e=>{savedVoiceName=e.target.value;try{localStorage.setItem('bms_voice_name',savedVoiceName);}catch(err){}});
-document.getElementById('voice-test-btn')?.addEventListener('click',()=>{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('Route N3071, Borja, make your way to your bus. N3071.');u.rate=0.85;const v=getSelectedVoice();if(v)u.voice=v;window.speechSynthesis.speak(u);});
+document.getElementById('voice-test-btn')?.addEventListener('click',()=>{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(buildAnnouncementText({id:'N3071',teacher:'BORJA'}));u.rate=0.85;const v=getSelectedVoice();if(v)u.voice=v;window.speechSynthesis.speak(u);});
 function addRoute(r){const i=slots.findIndex(s=>s===null);if(i===-1)return;slots=[...slots];slots[i]={id:r.id,teacher:r.teacher,status:0};saveLocal();render();syncToGas();}
 function cycleStatus(i){if(!slots[i])return;slots=[...slots];slots[i]={...slots[i],status:(slots[i].status+1)%4};saveLocal();render();syncToGas();}
 function clearSlot(i){slots=[...slots];slots[i]=null;saveLocal();render();syncToGas();}
@@ -159,7 +198,7 @@ function renderController(){
     const g=activeIds.has(r.id);
     const btn=document.createElement('button');
     btn.className='route-btn'+(g?' greyed':'');
-    btn.innerHTML=`<span class="rid">${r.id}</span><span class="tname">${r.teacher}</span>`;
+    btn.innerHTML=`<span class="rid">${routeLabel(r.id)}</span><span class="tname">${r.teacher}</span>`;
     if(!g){btn.addEventListener('click',()=>addRoute(r));btn.addEventListener('touchend',e=>{e.preventDefault();addRoute(r);});}
     ll.appendChild(btn);
   });
@@ -172,7 +211,7 @@ function renderController(){
     const num=document.createElement('div');num.className='slot-num';num.textContent=i+1;
     const btn=document.createElement('div');
     btn.className='slot-btn'+(slot?' filled':'');
-    if(slot){btn.style.background=st.bg;btn.style.borderColor=st.bg;btn.innerHTML=`<div class="slot-id">${st.check?'✓ ':''}${slot.id}</div><div class="slot-right"><div class="slot-teacher">${slot.teacher}</div><div class="slot-status">${st.label}</div></div>`;}
+    if(slot){btn.style.background=st.bg;btn.style.borderColor=st.bg;btn.innerHTML=`<div class="slot-id">${st.check?'✓ ':''}${routeLabel(slot.id)}</div><div class="slot-right"><div class="slot-teacher">${slot.teacher}</div><div class="slot-status">${st.label}</div></div>`;}
     const ps=()=>{lpFired=false;lpTimer=setTimeout(()=>{lpFired=true;lpTimer=null;if(slots[i])clearSlot(i);else compactSlots(i);},650);};
     const pe=()=>{if(lpTimer){clearTimeout(lpTimer);lpTimer=null;}if(!lpFired&&slots[i])cycleStatus(i);lpFired=false;};
     const pc=()=>{if(lpTimer){clearTimeout(lpTimer);lpTimer=null;}};
@@ -190,29 +229,41 @@ function renderController(){
     }
     row.appendChild(num);row.appendChild(btn);row.appendChild(handle);rs.appendChild(row);
   });
-  rs.addEventListener('touchmove',e=>{if(dragFrom===null)return;e.preventDefault();const y=e.touches[0].clientY;rs.querySelectorAll('.slot-row').forEach((row,i)=>{const r=row.getBoundingClientRect();if(y>=r.top&&y<=r.bottom){dragTo=i;renderController();}});},{passive:false});
-  rs.addEventListener('touchend',()=>{if(dragFrom!==null&&dragTo!==null)reorder(dragFrom,dragTo);dragFrom=null;dragTo=null;renderController();});
 }
 
 function renderDisplay(){
   const cards=document.getElementById('bus-cards');
   cards.innerHTML='';
   const activeIds=new Set(slots.filter(Boolean).map(s=>s.id));
+  // Clean up playState for any route no longer in "Ready to Board"
+  Object.keys(playState).forEach(id=>{
+    const idx=slots.findIndex(s=>s&&s.id===id);
+    if(idx===-1||slots[idx].status!==2)delete playState[id];
+  });
   // Active slots in arrival order
   slots.map((s,i)=>({s,i})).filter(({s})=>s!==null).forEach(({s,i})=>{
-    const st=STATUS[s.status],fl=flashing.has(i);
+    const st=STATUS[s.status];
+    const ps=s.status===2?playState[s.id]:null;
     const card=document.createElement('div');
-    card.className='bus-card'+(fl?' flashing':'');
+    card.className='bus-card'+(ps==='playing'?' flashing':'');
     card.style.background=st.bg;
-    card.style.boxShadow=fl?`0 0 30px ${st.bg}88`:`0 3px 10px ${st.bg}44`;
-    card.innerHTML=`<div class="bus-num-badge">${i+1}</div><div class="bus-route">${st.check?'✓ ':''}${s.id}</div><div class="bus-divider"></div><div class="bus-detail"><div class="bus-teacher">${s.teacher}</div><div class="bus-status-lbl">${st.label}</div></div>${fl?'<div class="boarding-badge">📣 BOARDING NOW</div>':''}`;
+    card.style.boxShadow=ps==='playing'?`0 0 30px ${st.bg}88`:`0 3px 10px ${st.bg}44`;
+    let extra='';
+    if(s.status===2){
+      if(!ps)extra=`<button class="play-btn" data-route="${s.id}" data-idx="${i}">▶ Play</button>`;
+      else if(ps==='playing')extra=`<div class="speaker-icon speaker-grey">🔊 Announcing…</div>`;
+      else if(ps==='played')extra=`<button class="speaker-icon speaker-done" data-route="${s.id}" data-idx="${i}">🔊 Announced</button>`;
+    }
+    card.innerHTML=`<div class="bus-num-badge">${i+1}</div><div class="bus-route">${st.check?'✓ ':''}${routeLabel(s.id)}</div><div class="bus-divider"></div><div class="bus-detail"><div class="bus-teacher">${s.teacher}</div><div class="bus-status-lbl">${st.label}</div></div>${extra}`;
     cards.appendChild(card);
+    const btn=card.querySelector('[data-route]');
+    if(btn)btn.addEventListener('click',()=>playAnnouncement(btn.dataset.route,parseInt(btn.dataset.idx,10)));
   });
   // Not yet arrived
   ROUTES.filter(r=>!activeIds.has(r.id)).forEach(r=>{
     const card=document.createElement('div');
     card.className='waiting-card';
-    card.innerHTML=`<div class="waiting-route">${r.id}</div><div class="waiting-divider"></div><div class="waiting-teacher">${r.teacher}</div><div class="waiting-lbl">Not Arrived</div>`;
+    card.innerHTML=`<div class="waiting-route">${routeLabel(r.id)}</div><div class="waiting-divider"></div><div class="waiting-teacher">${r.teacher}</div><div class="waiting-lbl">Not Arrived</div>`;
     cards.appendChild(card);
   });
 }
@@ -231,6 +282,17 @@ function render(){
 
 document.addEventListener('mousemove',e=>{const rs=document.getElementById('right-slots');if(!rs||dragFrom===null)return;rs.querySelectorAll('.slot-row').forEach((row,i)=>{const r=row.getBoundingClientRect();if(e.clientY>=r.top&&e.clientY<=r.bottom){dragTo=i;renderController();}});});
 document.addEventListener('mouseup',()=>{if(dragFrom!==null){if(dragTo!==null)reorder(dragFrom,dragTo);dragFrom=null;dragTo=null;renderController();}});
+const rsEl=document.getElementById('right-slots');
+rsEl.addEventListener('touchmove',e=>{if(dragFrom===null)return;e.preventDefault();const y=e.touches[0].clientY;rsEl.querySelectorAll('.slot-row').forEach((row,i)=>{const r=row.getBoundingClientRect();if(y>=r.top&&y<=r.bottom){dragTo=i;renderController();}});},{passive:false});
+rsEl.addEventListener('touchend',()=>{if(dragFrom!==null&&dragTo!==null)reorder(dragFrom,dragTo);dragFrom=null;dragTo=null;renderController();});
+
+let wasHidden=false;
+function showResumeOverlay(){const ov=document.getElementById('resume-overlay');if(ov)ov.style.display='flex';}
+function hideResumeOverlay(){const ov=document.getElementById('resume-overlay');if(ov)ov.style.display='none';wasHidden=false;}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){wasHidden=true;}else if(wasHidden){showResumeOverlay();}});
+window.addEventListener('pageshow',e=>{if(e.persisted)showResumeOverlay();});
+document.getElementById('resume-overlay').addEventListener('click',hideResumeOverlay);
+document.getElementById('resume-overlay').addEventListener('touchend',e=>{e.preventDefault();hideResumeOverlay();});
 document.getElementById('switch-btn').addEventListener('click',()=>{mode=mode==='controller'?'display':'controller';document.getElementById('switch-btn').textContent=mode==='controller'?'🖥️ Display':'📱 Controller';setSubLabel('','');if(mode==='display')startPolling();else stopPolling();render();});
 document.getElementById('settings-btn').addEventListener('click',()=>{const p=document.getElementById('settings-panel');p.style.display=p.style.display==='none'?'block':'none';});
 document.getElementById('gas-url').addEventListener('input',e=>{gasUrl=e.target.value.trim();try{localStorage.setItem('bms_gas_url',gasUrl);}catch(err){}if(mode==='display')startPolling();});
