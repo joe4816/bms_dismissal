@@ -89,6 +89,7 @@ html,body{height:100vh;height:100dvh;overflow:hidden;font-family:system-ui,-appl
       <div class="settings-hint">Leave blank for demo mode (same device only)</div>
       <button class="reset-btn" id="reset-btn">Reset Day</button>
     </div>
+    <div id="announce-mode-section">
     <label style="margin-top:10px;">🔔 Announcement Mode</label>
     <div style="display:flex;gap:6px;margin-bottom:6px;">
       <button id="mode-a-btn" style="flex:1;padding:6px;border-radius:7px;border:2px solid #5D2DA1;background:#5D2DA1;color:#fff;font-size:11px;font-weight:700;cursor:pointer;">A — Chime only</button>
@@ -97,6 +98,7 @@ html,body{height:100vh;height:100dvh;overflow:hidden;font-family:system-ui,-appl
     <label style="margin-top:4px;">🗣️ Announcement Voice (Mode B only)</label>
     <select id="voice-select" style="width:100%;padding:7px 9px;border-radius:7px;border:1.5px solid #5D2DA1;font-size:14px;background:#fff;"></select>
     <button id="voice-test-btn" style="margin-top:6px;background:#5D2DA1;border:none;border-radius:6px;color:#fff;padding:6px 12px;font-size:12px;cursor:pointer;">▶ Test Current Mode</button>
+    </div>
   </div>
   <div id="controller-view">
     <div class="left-list" id="left-list"></div>
@@ -356,6 +358,8 @@ function renderDisplay(){
 }
 
 function render(){
+  const ams=document.getElementById('announce-mode-section');
+  if(ams)ams.style.display=mode==='display'?'block':'none';
   if(mode==='controller'){
     document.getElementById('controller-view').style.display='flex';
     document.getElementById('display-view').style.display='none';
