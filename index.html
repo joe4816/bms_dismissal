@@ -25,7 +25,7 @@ html,body{height:100vh;height:100dvh;overflow:hidden;font-family:system-ui,-appl
 
 /* CONTROLLER — grid guarantees exactly 11 equal rows, no overflow */
 #controller-view{flex:1;min-height:0;display:flex;gap:5px;padding:5px 5px calc(5px + 9vh) 5px;overflow:hidden;}
-.left-list{width:110px;flex-shrink:0;display:grid;grid-template-rows:repeat(11,1fr);gap:3px;min-height:0;overflow:hidden;}
+.left-list{width:110px;flex-shrink:0;display:grid;grid-template-rows:repeat(14,1fr);gap:3px;min-height:0;overflow:hidden;}
 .route-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:9px;cursor:pointer;transition:all .2s;border:2px solid #5D2DA1;background:#fff;padding:2px 4px;min-height:0;overflow:hidden;}
 .route-btn .rid{font-size:13px;font-weight:700;color:#5D2DA1;line-height:1.2;}
 .route-btn .tname{font-size:8px;font-weight:500;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#7C4DB8;max-width:96px;}
@@ -52,7 +52,7 @@ html,body{height:100vh;height:100dvh;overflow:hidden;font-family:system-ui,-appl
 .disp-hdr{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
 .disp-title{color:#C9A227;font-weight:900;font-size:14px;letter-spacing:1px;}
 .disp-clock{color:rgba(255,255,255,.4);font-family:monospace;font-size:14px;}
-#bus-cards{flex:1;min-height:0;display:grid;grid-template-rows:repeat(11,1fr);gap:4px;overflow:hidden;}
+#bus-cards{flex:1;min-height:0;display:grid;grid-template-rows:repeat(14,1fr);gap:4px;overflow:hidden;}
 .bus-card{min-height:0;padding:0 20px;border-radius:12px;display:flex;align-items:center;gap:16px;transition:box-shadow .4s;overflow:hidden;}
 .bus-card.flashing{animation:pulse .55s ease-in-out infinite;}
 .bus-num-badge{width:34px;height:34px;border-radius:6px;background:rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75);font-weight:900;font-size:15px;flex-shrink:0;}
@@ -89,9 +89,14 @@ html,body{height:100vh;height:100dvh;overflow:hidden;font-family:system-ui,-appl
       <div class="settings-hint">Leave blank for demo mode (same device only)</div>
       <button class="reset-btn" id="reset-btn">Reset Day</button>
     </div>
-    <label style="margin-top:10px;">🗣️ Announcement Voice</label>
+    <label style="margin-top:10px;">🔔 Announcement Mode</label>
+    <div style="display:flex;gap:6px;margin-bottom:6px;">
+      <button id="mode-a-btn" style="flex:1;padding:6px;border-radius:7px;border:2px solid #5D2DA1;background:#5D2DA1;color:#fff;font-size:11px;font-weight:700;cursor:pointer;">A — Chime only</button>
+      <button id="mode-b-btn" style="flex:1;padding:6px;border-radius:7px;border:2px solid #5D2DA1;background:#fff;color:#5D2DA1;font-size:11px;font-weight:700;cursor:pointer;">B — Chime + Voice</button>
+    </div>
+    <label style="margin-top:4px;">🗣️ Announcement Voice (Mode B only)</label>
     <select id="voice-select" style="width:100%;padding:7px 9px;border-radius:7px;border:1.5px solid #5D2DA1;font-size:14px;background:#fff;"></select>
-    <button id="voice-test-btn" style="margin-top:6px;background:#5D2DA1;border:none;border-radius:6px;color:#fff;padding:6px 12px;font-size:12px;cursor:pointer;">▶ Test Voice</button>
+    <button id="voice-test-btn" style="margin-top:6px;background:#5D2DA1;border:none;border-radius:6px;color:#fff;padding:6px 12px;font-size:12px;cursor:pointer;">▶ Test Current Mode</button>
   </div>
   <div id="controller-view">
     <div class="left-list" id="left-list"></div>
@@ -204,26 +209,38 @@ function requestAnnouncement(idx){
 function processAnnouncement(routeId,reqId){
   displayFlashing.add(routeId);
   renderDisplay();
-  playChime(()=>{
-    const slot=slots.find(s=>s&&s.id===routeId);
-    if(!slot){displayFlashing.delete(routeId);confirmAnnounce(routeId,reqId);return;}
-    if('speechSynthesis'in window){
-      window.speechSynthesis.cancel();
-      const u=new SpeechSynthesisUtterance(buildAnnouncementText(slot));
-      u.rate=0.85;
-      const v=getSelectedVoice();
-      if(v)u.voice=v;
-      let done=false;
-      const finish=()=>{if(done)return;done=true;displayFlashing.delete(routeId);confirmAnnounce(routeId,reqId);};
-      u.onend=finish;
-      u.onerror=finish;
-      window.speechSynthesis.speak(u);
-      setTimeout(finish,9000);
-    }else{
-      displayFlashing.delete(routeId);
-      confirmAnnounce(routeId,reqId);
-    }
-  });
+  if(announceMode==='A'){
+    // Mode A: chime — 4s pause — chime — done
+    playChime(()=>{
+      setTimeout(()=>{
+        playChime(()=>{
+          displayFlashing.delete(routeId);
+          confirmAnnounce(routeId,reqId);
+        });
+      },4000);
+    });
+  }else{
+    // Mode B: chime + TTS voice
+    playChime(()=>{
+      const slot=slots.find(s=>s&&s.id===routeId);
+      if(!slot){displayFlashing.delete(routeId);confirmAnnounce(routeId,reqId);return;}
+      if('speechSynthesis'in window){
+        window.speechSynthesis.cancel();
+        const u=new SpeechSynthesisUtterance(buildAnnouncementText(slot));
+        u.rate=0.85;
+        const v=getSelectedVoice();
+        if(v)u.voice=v;
+        let done=false;
+        const finish=()=>{if(done)return;done=true;displayFlashing.delete(routeId);confirmAnnounce(routeId,reqId);};
+        u.onend=finish;u.onerror=finish;
+        window.speechSynthesis.speak(u);
+        setTimeout(finish,9000);
+      }else{
+        displayFlashing.delete(routeId);
+        confirmAnnounce(routeId,reqId);
+      }
+    });
+  }
 }
 function confirmAnnounce(routeId,reqId){
   const idx=slots.findIndex(s=>s&&s.id===routeId);
@@ -233,12 +250,32 @@ function confirmAnnounce(routeId,reqId){
 }
 
 let savedVoiceName='';
+let announceMode='A';
 try{savedVoiceName=localStorage.getItem('bms_voice_name')||'';}catch(e){}
+try{announceMode=localStorage.getItem('bms_announce_mode')||'A';}catch(e){}
+function updateModeBtns(){
+  const a=document.getElementById('mode-a-btn');
+  const b=document.getElementById('mode-b-btn');
+  if(!a||!b)return;
+  a.style.background=announceMode==='A'?'#5D2DA1':'#fff';
+  a.style.color=announceMode==='A'?'#fff':'#5D2DA1';
+  b.style.background=announceMode==='B'?'#5D2DA1':'#fff';
+  b.style.color=announceMode==='B'?'#fff':'#5D2DA1';
+}
+document.getElementById('mode-a-btn').addEventListener('click',()=>{announceMode='A';try{localStorage.setItem('bms_announce_mode','A');}catch(e){}updateModeBtns();});
+document.getElementById('mode-b-btn').addEventListener('click',()=>{announceMode='B';try{localStorage.setItem('bms_announce_mode','B');}catch(e){}updateModeBtns();});
+updateModeBtns();
 function getSelectedVoice(){const voices=window.speechSynthesis.getVoices();return voices.find(v=>v.name===savedVoiceName)||null;}
 function populateVoiceList(){const sel=document.getElementById('voice-select');if(!sel)return;const voices=window.speechSynthesis.getVoices().filter(v=>v.lang.startsWith('en'));if(!voices.length)return;sel.innerHTML='';voices.forEach(v=>{const opt=document.createElement('option');opt.value=v.name;opt.textContent=v.name+(v.lang?' ('+v.lang+')':'');if(v.name===savedVoiceName)opt.selected=true;sel.appendChild(opt);});if(!savedVoiceName&&voices[0])savedVoiceName=voices[0].name;}
 if('speechSynthesis'in window){populateVoiceList();window.speechSynthesis.onvoiceschanged=populateVoiceList;}
 document.getElementById('voice-select')?.addEventListener('change',e=>{savedVoiceName=e.target.value;try{localStorage.setItem('bms_voice_name',savedVoiceName);}catch(err){}});
-document.getElementById('voice-test-btn')?.addEventListener('click',()=>{playChime(()=>{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(buildAnnouncementText({id:'N3071'}));u.rate=0.85;const v=getSelectedVoice();if(v)u.voice=v;window.speechSynthesis.speak(u);});});
+document.getElementById('voice-test-btn')?.addEventListener('click',()=>{
+  if(announceMode==='A'){
+    playChime(()=>{setTimeout(()=>{playChime(()=>{});},4000);});
+  }else{
+    playChime(()=>{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(buildAnnouncementText({id:'N3071'}));u.rate=0.85;const v=getSelectedVoice();if(v)u.voice=v;window.speechSynthesis.speak(u);});
+  }
+});
 function addRoute(r){const i=slots.findIndex(s=>s===null);if(i===-1)return;slots=[...slots];slots[i]={id:r.id,teacher:r.teacher,status:0};saveLocal();render();syncToGas();}
 function cycleStatus(i){if(!slots[i])return;slots=[...slots];slots[i]={...slots[i],status:(slots[i].status+1)%4};saveLocal();render();syncToGas();}
 function clearSlot(i){slots=[...slots];slots[i]=null;saveLocal();render();syncToGas();}
@@ -340,7 +377,7 @@ document.getElementById('resume-overlay').addEventListener('touchend',e=>{e.prev
 document.getElementById('switch-btn').addEventListener('click',()=>{mode=mode==='controller'?'display':'controller';document.getElementById('switch-btn').textContent=mode==='controller'?'🖥️ Display':'📱 Controller';setSubLabel('','');if(mode==='display'){stopCtrlPolling();startPolling();}else{stopPolling();startCtrlPolling();}render();});
 document.getElementById('settings-btn').addEventListener('click',()=>{const p=document.getElementById('settings-panel');p.style.display=p.style.display==='none'?'block':'none';});
 document.getElementById('gas-url').addEventListener('input',e=>{gasUrl=e.target.value.trim();try{localStorage.setItem('bms_gas_url',gasUrl);}catch(err){}if(mode==='display')startPolling();else startCtrlPolling();});
-document.getElementById('reset-btn').addEventListener('click',()=>{if(!confirmReset){confirmReset=true;document.getElementById('reset-btn').textContent='Confirm Reset?';setTimeout(()=>{confirmReset=false;const b=document.getElementById('reset-btn');if(b)b.textContent='Reset Day';},3000);}else{slots=Array(11).fill(null);confirmReset=false;document.getElementById('reset-btn').textContent='Reset Day';saveLocal();render();syncToGas();}});
+document.getElementById('reset-btn').addEventListener('click',()=>{if(!confirmReset){confirmReset=true;document.getElementById('reset-btn').textContent='Confirm Reset?';setTimeout(()=>{confirmReset=false;const b=document.getElementById('reset-btn');if(b)b.textContent='Reset Day';},3000);}else{slots=Array(14).fill(null);confirmReset=false;document.getElementById('reset-btn').textContent='Reset Day';saveLocal();render();syncToGas();}});
 render();
 syncToGas();
 startCtrlPolling();
